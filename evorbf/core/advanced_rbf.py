@@ -88,6 +88,7 @@ class AdvancedRbfNet(_RegressorMixin, BaseAdvancedRbf):
         params = _readout(features, y, self.reg_lambda)
         self.weights_ = params[:-1] if self.has_bias else params
         self.bias_ = params[-1] if self.has_bias else None
+        self.training_shape_ = X.shape
         self.loss_train_ = None
         return self
 

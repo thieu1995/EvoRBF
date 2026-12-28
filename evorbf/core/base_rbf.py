@@ -17,7 +17,7 @@ from sklearn.cluster import KMeans
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted
 
-from evorbf.core.optimization import solve
+from evorbf.core.optimization import seeded_clone, solve
 from evorbf.helpers.metrics import (PROBABILITY_METRICS, evaluate_metrics, metric_direction,
                                     get_all_classification_metrics, get_all_regression_metrics)
 from evorbf.helpers.scaler import ObjectiveScaler, OneHotEncoder
@@ -172,6 +172,7 @@ class BaseRbf(BaseEstimator):
         X, y = validate_data(self, X, y, dtype=np.float64, multi_output=not classifier, y_numeric=not classifier)
         network, scaler = self.create_network(X, y)
         self._fit_network(network, X, scaler.transform(y))
+        self.training_shape_ = X.shape
         self.network_ = network
         self.obj_scaler_ = scaler
         self.n_centers_ = len(network.centers)
@@ -189,7 +190,8 @@ class BaseRbf(BaseEstimator):
 
     def evaluate(self, y_true, y_pred, list_metrics=None):
         """Compute PerMetrics from predictions. Pass probabilities for probability losses."""
-        return evaluate_metrics(self._task, y_true, y_pred, list_metrics, getattr(self, "classes_", None))
+        return evaluate_metrics(self._task, y_true, y_pred, list_metrics, getattr(self, "classes_", None),
+                                getattr(self, "training_shape_", None))
 
     def scores(self, X, y, list_metrics=None):
         """Compute metrics by name, routing classification scores to probability metrics."""
@@ -271,6 +273,7 @@ class _RbfObjective:
     """Evaluate an isolated candidate with no writes to the shared network."""
 
     def __init__(self, X_train, X_valid, y_train, y_valid, task, name, regularization, centers, move):
+        self.training_shape = X_train.shape
         self.y_train, self.y_valid = y_train, y_valid
         self.task, self.name = task, name
         self.regularization = regularization
@@ -307,7 +310,8 @@ class _RbfObjective:
             targets = targets.argmax(axis=1)
             predictions = softmax(predictions, axis=1)
         result = evaluate_metrics(self.task, targets, predictions, [self.name],
-                                  np.arange(predictions.shape[1]) if self.task == "classification" else None)
+                                  np.arange(predictions.shape[1]) if self.task == "classification" else None,
+                                  self.training_shape)
         return float(np.mean(result[self.name]))
 
 
@@ -330,7 +334,7 @@ class BaseNiaRbf(BaseRbf):
     def __init__(self, size_hidden=10, center_finder="kmeans", regularization=False,
                  obj_name=None, optim="BaseGA", optim_params=None, verbose=True, seed=None,
                  lb=None, ub=None, mode="single", n_workers=None, termination=None,
-                 validation_fraction=0.2, center_search_radius=0.0):
+                 validation_fraction=0.2, center_search_radius=0.0, transformer=None):
         self.size_hidden = size_hidden
         self.center_finder = center_finder
         self.regularization = regularization
@@ -346,6 +350,7 @@ class BaseNiaRbf(BaseRbf):
         self.termination = termination
         self.validation_fraction = validation_fraction
         self.center_search_radius = center_search_radius
+        self.transformer = transformer
 
     def _make_network(self):
         return CustomRBF(self.size_hidden, self.center_finder,
@@ -374,6 +379,13 @@ class BaseNiaRbf(BaseRbf):
         stratify = y.argmax(axis=1) if self._task == "classification" else None
         return train_test_split(indices, test_size=fraction, stratify=stratify, random_state=self.seed)
 
+    def _raw_predictions(self, X):
+        check_is_fitted(self, "network_")
+        X = validate_data(self, X, reset=False, dtype=float)
+        if self.transformer_ is not None:
+            X = self.transformer_.transform(X)
+        return self.network_.predict(X)
+
     def objective_function(self, solution):
         """Re-evaluate a candidate on the fitted search split."""
         check_is_fitted(self, "optimizer_")
@@ -383,6 +395,10 @@ class BaseNiaRbf(BaseRbf):
         name = self.obj_name if self.obj_name is not None else ("AS" if self._task == "classification" else "MSE")
         direction = metric_direction(self._task, name)
         train, valid = self._split(y)
+        self.transformer_ = None
+        if self.transformer is not None:
+            self.transformer_ = seeded_clone(self.transformer, self.seed).fit(X[train])
+            X = self.transformer_.transform(X)
         X_train = X[train]
         network.centers = network.calculate_centers(X_train, self.center_finder, self.size_hidden, self.seed)
         n_dims = self.size_hidden + int(self.regularization)

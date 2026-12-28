@@ -1,104 +1,107 @@
 name: Tests & Publishes to PyPI
 
 on:
+  push:
+    branches: [main, "dev/**"]
+  pull_request:
   release:
     types: [published]
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - "*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
-  PROJECT_NAME: evorbf
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  MPLBACKEND: Agg
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]  # "3.13"
-
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-24.04]
+        include:
+          - {python: "3.8", os: ubuntu-22.04}
+          - {python: "3.9", os: ubuntu-22.04}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
-          fetch-depth: 9
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - uses: actions/cache@v3
-        id: depcache
-        with:
-          path: deps
-          key: requirements-pip-${{ matrix.python-version }}-${{ hashFiles('requirements.txt') }}
-
-      - name: Download dependencies
-        if: steps.depcache.outputs.cache-hit != 'true'
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            setup.py
+            pyproject.toml
+      - name: Install and verify dependencies
         run: |
-          pip download --dest=deps -r requirements.txt
-
-      - name: Install dependencies
-        run: |
-          pip install -U --no-index --find-links=deps $(find deps -name '*.whl')
-          pip install pytest pytest-cov flake8
-          pip install -r requirements.txt
-
-      - name: Run tests
-        run: |
-          pytest --doctest-modules --junitxml=junit/pytest-results-${{ matrix.python-version }}.xml --cov=$PROJECT_NAME --cov-report=xml tests/
-          flake8 tests/
-
-      - name: Upload test results
-        uses: actions/upload-artifact@v4
-        with:
-          name: pytest-results-${{ matrix.python-version }}
-          path: junit/pytest-results-${{ matrix.python-version }}.xml
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip check
+      - name: Run unit tests, estimator checks and examples
+        run: python -m pytest --junitxml=junit/results.xml --cov=evorbf --cov-report=xml --cov-report=term tests
+      - name: Check style
+        if: matrix.python == '3.12'
+        run: python -m flake8 evorbf tests examples
+      - uses: actions/upload-artifact@v7
         if: always()
+        with:
+          name: pytest-${{ matrix.python }}
+          path: |
+            junit/results.xml
+            coverage.xml
 
-      - name: Install build dependencies (only for Python 3.11)
-        if: matrix.python-version == '3.11'
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build wheel from source distribution and check metadata
         run: |
-          pip install -r requirements.txt
-          pip install --upgrade setuptools wheel twine
-
-      - name: Build package (only for Python 3.11)
-        if: matrix.python-version == '3.11'
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Smoke test installed wheel outside the checkout
         run: |
-          python setup.py sdist bdist_wheel
-
-      - name: Upload dist as artifact (only for Python 3.11)
-        if: matrix.python-version == '3.11'
-        uses: actions/upload-artifact@v4
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -c "import evorbf; print(evorbf.__version__)"
+      - name: Check release tag
+        if: github.event_name == 'release'
+        run: |
+          version=$(python -c 'from importlib.metadata import version; print(version("evorbf"))')
+          test "${GITHUB_REF_NAME#v}" = "$version"
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-package
-          path: dist
+          path: dist/
+          if-no-files-found: error
 
   publish:
-    runs-on: ubuntu-latest
-    needs: build
+    needs: [test, build]
     if: github.event_name == 'release'
+    runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
     steps:
-      - name: Download dist artifact
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist-package
           path: dist
-
       - name: Publish to Test PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
           skip-existing: true
           attestations: false
-
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:

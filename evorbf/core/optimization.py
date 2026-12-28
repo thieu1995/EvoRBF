@@ -4,6 +4,15 @@ from copy import deepcopy
 import warnings
 
 from mealpy import Optimizer, get_all_optimizers
+from sklearn.base import clone
+
+
+def seeded_clone(estimator, seed, params=None):
+    """Clone without changing explicit seeds, including nested pipeline steps."""
+    model = clone(estimator).set_params(**(params or {}))
+    updates = {key: seed for key, value in model.get_params().items()
+               if value is None and key.split("__")[-1] in ("seed", "random_state")}
+    return model.set_params(**updates)
 
 
 def make_optimizer(optim, optim_params, defaults):

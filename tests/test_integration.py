@@ -186,3 +186,26 @@ def test_invalid_search_inputs(kwargs, iris):
 def test_sklearn_estimator_checks(estimator):
     from sklearn.utils.estimator_checks import check_estimator
     check_estimator(estimator)
+
+
+def test_registered_permetrics(iris):
+    X, y = iris
+    reg = RbfRegressor(seed=0).fit(X, X[:, 0])
+    cls = RbfClassifier(seed=0).fit(X, y)
+    for model, target, names in [(reg, X[:, 0], reg.SUPPORTED_REG_METRICS),
+                                 (cls, y, cls.SUPPORTED_CLS_METRICS)]:
+        results = model.scores(X, target, list(names))
+        assert set(results) == set(names)
+        assert np.isfinite(list(results.values())).all()
+    assert reg.scores(X, X[:, 0], ["AR2"])["AR2"] == pytest.approx(
+        1 - (1 - reg.score(X, X[:, 0])) * (len(X) - 1) / (len(X) - X.shape[1] - 1))
+
+
+def test_internal_scaler_excludes_validation(iris):
+    X, _ = iris
+    scaler = DataTransformer("standard")
+    model = NiaRbfRegressor(**SMALL, obj_name="AR2", transformer=scaler).fit(X, X[:, 0])
+    assert not hasattr(scaler, "scalers_")
+    np.testing.assert_allclose(model.transformer_.scalers_[0].mean_, X[model.train_indices_].mean(axis=0))
+    assert np.isfinite(model.best_score_)
+    np.testing.assert_allclose(model.predict(X), model.network.predict(model.transformer_.transform(X)))

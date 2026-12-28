@@ -4,14 +4,14 @@ from operator import attrgetter
 
 import numpy as np
 from mealpy import FloatVar, Problem
-from sklearn.base import BaseEstimator, clone, is_classifier
+from sklearn.base import BaseEstimator, is_classifier
 from sklearn.model_selection import KFold, StratifiedKFold, check_cv
 from sklearn.utils.metaestimators import available_if
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted
 
 from evorbf.core.base_rbf import BaseRbf
-from evorbf.core.optimization import solve
+from evorbf.core.optimization import seeded_clone, solve
 from evorbf.core.standard_rbf import RbfRegressor, RbfClassifier
 from evorbf.helpers.metrics import estimator_metric, evaluate_metrics, metric_direction
 from evorbf.helpers.validation import validate_data
@@ -38,11 +38,7 @@ class HyperparameterProblem(Problem):
             raise ValueError("cv must yield at least one fold")
 
     def build_estimator(self, params):
-        model = clone(self.estimator).set_params(**params)
-        # Seed unconfigured steps too, including a transformer inside a pipeline.
-        updates = {key: self.seed for key, value in model.get_params().items()
-                   if value is None and key.split("__")[-1] in ("seed", "random_state")}
-        return model.set_params(**updates)
+        return seeded_clone(self.estimator, self.seed, params)
 
     def obj_func(self, x):
         params = self.decode_solution(x)
@@ -121,6 +117,7 @@ class NiaRbfTuner(BaseEstimator):
         optimizer = solve(self, problem, {"epoch": 250, "pop_size": 20})
         params = problem.decode_solution(optimizer.g_best.solution)
         winner = problem.build_estimator(params).fit(X, y)
+        self.training_shape_ = X.shape
         self.problem_ = problem
         self.optimizer_ = optimizer
         self.best_params_ = params
@@ -152,7 +149,7 @@ class NiaRbfTuner(BaseEstimator):
 
     def evaluate(self, y_true, y_pred, list_metrics=None):
         check_is_fitted(self, "best_estimator_")
-        return evaluate_metrics(self.problem_type, y_true, y_pred, list_metrics, getattr(self, "classes_", None))
+        return evaluate_metrics(self.problem_type, y_true, y_pred, list_metrics, getattr(self, "classes_", None), self.training_shape_)
 
     def save_convergence(self, save_path="history", filename="convergence.csv"):
         BaseRbf.save_loss_train(self, save_path, filename)

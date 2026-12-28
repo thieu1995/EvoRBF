@@ -62,7 +62,7 @@ def _classification_inputs(y_true, y_pred, classes):
     return true, labels, labels, len(encoder.classes_)
 
 
-def evaluate_metrics(task, y_true, y_pred, metrics=None, classes=None):
+def evaluate_metrics(task, y_true, y_pred, metrics=None, classes=None, training_shape=None):
     """Evaluate named metrics or a mapping of names to PerMetrics keyword arguments."""
     if task == "classification":
         true, labels, scores, n_classes = _classification_inputs(y_true, y_pred, classes)
@@ -86,6 +86,11 @@ def evaluate_metrics(task, y_true, y_pred, metrics=None, classes=None):
             raise ValueError(f"Unknown {task} metric {name!r}")
         kwargs = dict(options or {})
         target = evaluator
+        if name in ("AR2", "ACOD", "RSE") and training_shape is not None:
+            kwargs.setdefault("X_shape", training_shape)
+            rows, columns = kwargs["X_shape"]
+            if rows <= columns + 1:
+                raise ValueError(f"{name} requires more training rows than features plus one")
         if task == "classification":
             if name in PROBABILITY_METRICS:
                 target = prob_evaluator
@@ -108,7 +113,9 @@ def estimator_metric(estimator, X, y, task, name, sign=1):
     use_probs = task == "classification" and name in PROBABILITY_METRICS
     pred = estimator.predict_proba(X) if use_probs else estimator.predict(X)
     classes = getattr(estimator, "classes_", None)
-    value = evaluate_metrics(task, y, pred, [name], classes)[name]
+    fitted = estimator.steps[-1][1] if hasattr(estimator, "steps") else estimator
+    shape = getattr(fitted, "training_shape_", None)
+    value = evaluate_metrics(task, y, pred, [name], classes, shape)[name]
     return sign * float(np.mean(value))
 
 
