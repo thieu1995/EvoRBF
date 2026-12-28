@@ -305,13 +305,17 @@ class _RbfObjective:
         scale = -0.5 / np.square(widths)
         weights = _readout(np.exp(train * scale), self.y_train, penalty)
         predictions = np.exp(valid * scale) @ weights
-        targets = self.y_valid
+        targets, classes = self.y_valid, None
         if self.task == "classification":
+            classes = np.arange(predictions.shape[1])
             targets = targets.argmax(axis=1)
-            predictions = softmax(predictions, axis=1)
-        result = evaluate_metrics(self.task, targets, predictions, [self.name],
-                                  np.arange(predictions.shape[1]) if self.task == "classification" else None,
-                                  self.training_shape)
+            if self.name in PROBABILITY_METRICS:
+                if len(classes) < 2:
+                    raise ValueError(f"{self.name} requires at least two classes")
+                predictions = softmax(predictions, axis=1)
+            else:
+                predictions = predictions.argmax(axis=1)
+        result = evaluate_metrics(self.task, targets, predictions, [self.name], classes, self.training_shape)
         return float(np.mean(result[self.name]))
 
 

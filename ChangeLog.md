@@ -16,7 +16,7 @@
 - Added `Data.split_train_validation_test` with fractions relative to the original dataset. `split_train_test(inplace=False)` returns a split without overwriting stored data.
 - Reinitialize center finders and optimizers on each fit. Respect seed zero, explicit finder seeds and seeded pipeline steps. Optimizer settings and caller-owned objects remain unchanged.
 - Isolated candidate evaluation for sequential, swarm, threaded and process execution. Parallel-capable optimizers can evaluate candidates without sharing mutable network weights. Different update modes may produce different trajectories.
-- `NiaRbfTuner` now accepts a cloneable estimator or pipeline, named nested parameters and custom CV splits. Each candidate reuses the same folds. Every fold fits a fresh clone. The tuner records the raw mean validation score and refits the winner. `SequenceVar` supports architecture search.
+- `NiaRbfTuner` now accepts a cloneable estimator or pipeline, named nested parameters and custom CV splits. Each candidate reuses the same folds. Every fold fits a fresh clone. Custom splits must have disjoint train and validation rows. For an implicit estimator with no center-count search, the smallest training fold caps the default center count. The tuner records the raw mean validation score and refits the winner. `SequenceVar` supports architecture search.
 
 ## 📐 Estimator API and metrics
 

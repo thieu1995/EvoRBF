@@ -8,10 +8,12 @@ from sklearn.base import clone, is_classifier, is_regressor
 from sklearn.datasets import load_iris
 from sklearn.exceptions import NotFittedError
 from sklearn.metrics import accuracy_score, log_loss, r2_score, roc_auc_score
-from sklearn.model_selection import GridSearchCV, cross_validate
+from sklearn.model_selection import GridSearchCV, KFold, cross_validate
 from sklearn.pipeline import Pipeline
 
-from evorbf import (RbfClassifier, RbfRegressor, AdvancedRbfClassifier, AdvancedRbfRegressor,
+from evorbf import (RbfClassifier, RbfRegressor, AdvancedRbfClassifier, AdvancedRbfNet, AdvancedRbfRegressor,
+                    DeepRbfRegressor, DeepRbfClassifier, OlsRbfRegressor, OlsRbfClassifier,
+                    GradientRbfRegressor, GradientRbfClassifier,
                     DataTransformer, NiaRbfClassifier, NiaRbfRegressor, NiaRbfTuner, FloatVar, Data)
 from evorbf.helpers.center_finder import RandomFinder
 from evorbf.helpers.kernel import GaussianKernel
@@ -181,7 +183,18 @@ def test_invalid_search_inputs(kwargs, iris):
     RbfClassifier(seed=0),
     AdvancedRbfRegressor(center_finder="kmeans", kernel_params={"sigma": 3.0}, seed=5),
     AdvancedRbfClassifier(),
+    AdvancedRbfNet(center_finder="kmeans", kernel_params={"sigma": 3.0}, seed=5),
     DataTransformer(),
+    DeepRbfRegressor((10, 6), seed=42),
+    DeepRbfClassifier((8, 4), seed=5),
+    OlsRbfRegressor(seed=0),
+    OlsRbfClassifier(seed=0),
+    GradientRbfRegressor(seed=5, max_iter=10),
+    GradientRbfClassifier(seed=5, max_iter=10),
+    NiaRbfRegressor(validation_fraction=None, lb=2.5, ub=4.0, **SMALL),
+    NiaRbfClassifier(size_hidden=8, **SMALL),
+    NiaRbfTuner("classification", cv=2, **SMALL),
+    NiaRbfTuner("regression", cv=2, **SMALL),
 ])
 def test_sklearn_estimator_checks(estimator):
     from sklearn.utils.estimator_checks import check_estimator
@@ -209,3 +222,37 @@ def test_internal_scaler_excludes_validation(iris):
     np.testing.assert_allclose(model.transformer_.scalers_[0].mean_, X[model.train_indices_].mean(axis=0))
     assert np.isfinite(model.best_score_)
     np.testing.assert_allclose(model.predict(X), model.network.predict(model.transformer_.transform(X)))
+
+
+def test_custom_splits_seed_and_overlap(iris):
+    X, _ = iris
+    splitter = KFold(3, shuffle=True)
+    model = NiaRbfTuner(cv=splitter, **SMALL).fit(X, X[:, 0])
+    assert splitter.random_state is None
+    again = clone(model).fit(X, X[:, 0])
+    for first, second in zip(model.problem.splits, again.problem.splits):
+        np.testing.assert_array_equal(first[1], second[1])
+    assert model.best_params_ == again.best_params_
+    with pytest.raises(ValueError, match="disjoint"):
+        clone(model).set_params(cv=[([0, 1, 2], [2, 3])]).fit(X, X[:, 0])
+
+
+def test_small_fold_implicit_centers_and_one_class():
+    X = np.arange(12, dtype=float)[:, None]
+    y = np.full(12, "single")
+    tuner = NiaRbfTuner("classification", cv=2, **SMALL).fit(X, y)
+    assert tuner.best_estimator_.size_hidden == 6
+    model = NiaRbfClassifier(size_hidden=4, **SMALL).fit(X, y)
+    np.testing.assert_array_equal(model.predict(X), y)
+    with pytest.raises(ValueError, match="classes"):
+        clone(model).set_params(obj_name="CEL").fit(X, y)
+
+
+def test_process_tuner_matches_generation_updates(iris):
+    X, y = iris
+    options = dict(optim_params={"epoch": 1, "pop_size": 5}, seed=42, verbose=False, cv=2)
+    sequential = NiaRbfTuner("classification", mode="swarm", **options).fit(X, y)
+    parallel = clone(sequential).set_params(mode="process").fit(X, y)
+    assert parallel.optimizer.mode == "process"
+    assert sequential.best_params_ == parallel.best_params_
+    np.testing.assert_allclose(sequential.predict_proba(X), parallel.predict_proba(X))

@@ -123,7 +123,9 @@ Splits, seeds and workers
   integer CV uses shuffled stratified folds for classification and shuffled
   K-fold splits for regression. All candidates use the same splits. For
   ordered observations pass ``TimeSeriesSplit``, or supply precomputed splits
-  for groups. The winner is refitted on all supplied data.
+  for groups. Training and validation indices must be disjoint. With the
+  default estimator and no size search, the center count is capped at the
+  smallest training fold. The winner is refitted on all supplied data.
 * Use an integer seed, including zero, for each split, model and optimizer.
   A tuner fills unset seeds on cloned pipeline steps. Explicit step seeds
   and ``finder_params["seed"]`` take precedence. An integer seed controls

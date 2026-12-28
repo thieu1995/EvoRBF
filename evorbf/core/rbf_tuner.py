@@ -1,5 +1,6 @@
 """Cross-validated MEALPY search with a fresh estimator for every fold."""
 
+from copy import deepcopy
 from operator import attrgetter
 
 import numpy as np
@@ -32,10 +33,17 @@ class HyperparameterProblem(Problem):
             splitter = StratifiedKFold if classification else KFold
             self.kf = splitter(n_splits=cv, shuffle=True, random_state=seed)
         else:
-            self.kf = check_cv(cv, y, classifier=classification)
-        self.splits = list(self.kf.split(X, y))
+            self.kf = deepcopy(check_cv(cv, y, classifier=classification))
+            if getattr(self.kf, "random_state", False) is None and getattr(self.kf, "shuffle", True):
+                self.kf.random_state = seed
+        # Resolve slices and boolean masks to row numbers before checking disjointness.
+        rows = np.arange(len(y))
+        self.splits = [(rows[train], rows[valid]) for train, valid in self.kf.split(X, y)]
         if not self.splits:
             raise ValueError("cv must yield at least one fold")
+        for train, valid in self.splits:
+            if not train.size or not valid.size or np.intersect1d(train, valid).size:
+                raise ValueError("Each CV fold needs nonempty, disjoint training and validation rows")
 
     def build_estimator(self, params):
         return seeded_clone(self.estimator, self.seed, params)
@@ -94,6 +102,9 @@ class NiaRbfTuner(BaseEstimator):
     def __sklearn_tags__(self):
         return self._default_estimator().__sklearn_tags__()
 
+    def _more_tags(self):
+        return {"multioutput": self.problem_type == "regression", "requires_y": True}
+
     def _default_estimator(self):
         return RbfClassifier() if self.problem_type == "classification" else RbfRegressor()
 
@@ -114,6 +125,10 @@ class NiaRbfTuner(BaseEstimator):
         problem = HyperparameterProblem(bounds, direction, X, y, estimator=estimator,
                                         obj_name=name, cv=self.cv, seed=self.seed,
                                         log_to="console" if self.verbose else None)
+        if self.estimator is None and not any(bound.name == "size_hidden" for bound in problem.bounds):
+            # For implicit defaults, respect the smallest fold during both CV and refitting.
+            smallest = min(len(train) for train, _ in problem.splits)
+            estimator.set_params(size_hidden=min(estimator.size_hidden, smallest))
         optimizer = solve(self, problem, {"epoch": 250, "pop_size": 20})
         params = problem.decode_solution(optimizer.g_best.solution)
         winner = problem.build_estimator(params).fit(X, y)
@@ -138,7 +153,11 @@ class NiaRbfTuner(BaseEstimator):
         X = self._features(X)
         return self.best_estimator_.predict(X)
 
-    @available_if(lambda self: self.problem_type == "classification")
+    def _has_proba(self):
+        estimator = getattr(self, "best_estimator_", self.estimator)
+        return self.problem_type == "classification" and (estimator is None or hasattr(estimator, "predict_proba"))
+
+    @available_if(_has_proba)
     def predict_proba(self, X):
         X = self._features(X)
         return self.best_estimator_.predict_proba(X)
