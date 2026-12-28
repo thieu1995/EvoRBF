@@ -81,8 +81,8 @@ class GradientRbfRegressor(_RegressorMixin, _BaseGradientRbf):
     size_hidden, center_finder, sigmas and seed specify initialization. The
     loss is half the sum of squared residuals plus half reg_lambda times the
     squared norm of the readout weights. tol sets the relative objective
-    tolerance and max_iter limits iterations. Inspect loss_train_, n_iter_,
-    converged_ and optimization_message_ after fitting.
+    tolerance and max_iter limits iterations. Inspect ``loss_train_``, ``n_iter_``,
+    ``converged_`` and ``optimization_message_`` after fitting.
     """
 
 

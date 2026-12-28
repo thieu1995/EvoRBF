@@ -71,8 +71,8 @@ class OlsRbfRegressor(_RegressorMixin, _BaseOlsRbf):
     sigma is shared across centers. Stop when the best extra column explains
     at most tol times the original target energy. candidate_pool_size bounds
     the sampled dictionary (None uses all training rows). seed controls that
-    sample. reg_lambda applies only to the final readout. Inspect center_indices_
-    and error_reduction_ratios_ for the selected rows and marginal gains.
+    sample. reg_lambda applies only to the final readout. Inspect ``center_indices_``
+    and ``error_reduction_ratios_`` for the selected rows and marginal gains.
     """
 
 

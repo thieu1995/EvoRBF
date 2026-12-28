@@ -1,0 +1,19 @@
+.release-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .3rem;
+    margin-top: .75rem;
+}
+.release-links a {
+    padding: .25rem .4rem;
+    border: 1px solid #fff9;
+    border-radius: .25rem;
+    background: #175579;
+    color: #fff;
+    font-size: .82rem;
+}
+.release-links a[aria-current], .release-links a:focus, .release-links a:hover {
+    background: #fff;
+    color: #175579;
+}

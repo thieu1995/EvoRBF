@@ -1,97 +1,51 @@
-.. EvoRBF documentation master file, created by
-   sphinx-quickstart on Sat May 20 16:59:33 2023.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
+EvoRBF documentation
+====================
 
-Welcome to EvoRBF's documentation!
-==================================
-
-.. image:: https://img.shields.io/badge/release-2.1.0-yellow.svg
-   :target: https://github.com/thieu1995/evorbf/releases
-
-.. image:: https://img.shields.io/pypi/wheel/gensim.svg
-   :target: https://pypi.python.org/pypi/evorbf
-
-.. image:: https://badge.fury.io/py/evorbf.svg
-   :target: https://badge.fury.io/py/evorbf
+.. image:: https://img.shields.io/pypi/v/evorbf.svg
+   :target: https://pypi.org/project/evorbf/
+   :alt: PyPI release
 
 .. image:: https://img.shields.io/pypi/pyversions/evorbf.svg
    :target: https://www.python.org/
+   :alt: Supported Python versions
 
-.. image:: https://img.shields.io/pypi/status/evorbf.svg
-   :target: https://img.shields.io/pypi/status/evorbf.svg
-
-.. image:: https://img.shields.io/pypi/dm/evorbf.svg
-   :target: https://img.shields.io/pypi/dm/evorbf.svg
-
-.. image:: https://github.com/thieu1995/evorbf/actions/workflows/publish-package.yaml/badge.svg
-   :target: https://github.com/thieu1995/evorbf/actions/workflows/publish-package.yaml
-
-.. image:: https://static.pepy.tech/badge/evorbf
-   :target: https://pepy.tech/project/evorbf
-
-.. image:: https://img.shields.io/github/release-date/thieu1995/evorbf.svg
-   :target: https://img.shields.io/github/release-date/thieu1995/evorbf.svg
-
-.. image:: https://readthedocs.org/projects/evorbf/badge/?version=latest
-   :target: https://evorbf.readthedocs.io/en/latest/?badge=latest
-
-.. image:: https://img.shields.io/badge/Chat-on%20Telegram-blue
-   :target: https://t.me/+fRVCJGuGJg1mNDg1
-
-.. image:: https://img.shields.io/github/contributors/thieu1995/evorbf.svg
-   :target: https://img.shields.io/github/contributors/thieu1995/evorbf.svg
-
-.. image:: https://img.shields.io/badge/PR-Welcome-%23FF8300.svg?
-   :target: https://git-scm.com/book/en/v2/GitHub-Contributing-to-a-Project
-
-.. image:: https://zenodo.org/badge/DOI/10.5281/zenodo.11136007.svg
-   :target: https://doi.org/10.5281/zenodo.11136007
+.. image:: https://github.com/thieu1995/EvoRBF/actions/workflows/publish-package.yml/badge.svg
+   :target: https://github.com/thieu1995/EvoRBF/actions/workflows/publish-package.yml
+   :alt: GitHub Actions
 
 .. image:: https://img.shields.io/badge/License-GPLv3-blue.svg
    :target: https://www.gnu.org/licenses/gpl-3.0
+   :alt: GPL v3
 
+Train radial basis function networks for classification and regression with
+the scikit-learn API. Choose a fixed basis, grow a supervised network,
+stack hidden layers, refine centers by gradient, or search with MEALPY.
 
-**EvoRBF: A Nature-inspired Algorithmic Framework for Evolving Radial Basis Function Networks**
-
-EvoRBF (Evolving Radial Basis Function Network) is a Python library that implements a framework
-for training Radial Basis Function (RBF) networks using `Nature-inspired Algorithms (NIAs)`. It provides a
-comparable alternative to the traditional RBF network and is compatible with the Scikit-Learn library. With EvoRBF, you can
-perform searches and hyperparameter tuning using the functionalities provided by the Scikit-Learn library.
-
-* **Free software:** GNU General Public License (GPL) V3 license
-* **Provided Estimator**: RbfRegressor, RbfClassifier, AdvancedRbfRegressor, AdvancedRbfClassifier, NiaRbfRegressor, NiaRbfClassifier, NiaRbfTuner
-* **Total InaRBf models**: > 400 Models
-* **Supported performance metrics**: >= 67 (47 regressions and 20 classifications)
-* **Supported loss functions**: >= 61 (45 regressions and 16 classifications)
-* **Documentation:** https://evorbf.readthedocs.io/en/latest/
-* **Python versions:** >= 3.8.x
-* **Dependencies:** numpy, scipy, scikit-learn, pandas, mealpy, permetrics
-
+This manual covers EvoRBF |release|. For an older installation, check
+``evorbf.__version__`` and select the matching guide. Each archive contains
+a training example and the API signatures of that release.
 
 .. toctree::
-   :maxdepth: 4
-   :caption: Quick Start:
+   :maxdepth: 1
+   :caption: 📚 Versions
 
-   pages/quick_start.rst
-
-.. toctree::
-   :maxdepth: 4
-   :caption: Models API:
-
-   pages/evorbf.rst
+   versions/2.1.0
+   versions/2.0.0
+   versions/1.0.0
 
 .. toctree::
-   :maxdepth: 4
-   :caption: Support:
+   :maxdepth: 2
+   :caption: 🚀 Guides
 
-   pages/support.rst
+   pages/quick_start
+   pages/training
+   pages/metrics
 
+.. toctree::
+   :maxdepth: 2
+   :caption: 🧩 Reference
 
+   pages/evorbf
+   pages/support
 
-Indices and tables
-==================
-
-* :ref:`genindex`
-* :ref:`modindex`
-* :ref:`search`
+:ref:`genindex` · :ref:`modindex` · :ref:`search`

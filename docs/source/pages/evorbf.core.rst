@@ -1,43 +1,50 @@
-evorbf.core package
-===================
+Core estimators
+===============
 
-
-evorbf.core.advanced\_rbf module
---------------------------------
-
-.. automodule:: evorbf.core.advanced_rbf
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-evorbf.core.base\_rbf module
-----------------------------
-
-.. automodule:: evorbf.core.base_rbf
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-evorbf.core.nia\_rbf module
----------------------------
-
-.. automodule:: evorbf.core.nia_rbf
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-evorbf.core.rbf\_tuner module
------------------------------
-
-.. automodule:: evorbf.core.rbf_tuner
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-evorbf.core.standard\_rbf module
---------------------------------
+Standard RBF
+------------
 
 .. automodule:: evorbf.core.standard_rbf
    :members:
-   :undoc-members:
-   :show-inheritance:
+
+Advanced RBF
+------------
+
+.. automodule:: evorbf.core.advanced_rbf
+   :members:
+
+MEALPY training
+---------------
+
+.. automodule:: evorbf.core.nia_rbf
+   :members:
+
+Cross-validation tuner
+----------------------
+
+.. automodule:: evorbf.core.rbf_tuner
+   :members:
+
+Stacked RBF and transformer
+---------------------------
+
+.. automodule:: evorbf.core.deep_rbf
+   :members:
+
+Orthogonal least squares
+------------------------
+
+.. automodule:: evorbf.core.ols_rbf
+   :members:
+
+Gradient training
+-----------------
+
+.. automodule:: evorbf.core.gradient_rbf
+   :members:
+
+Base classes
+------------
+
+.. automodule:: evorbf.core.base_rbf
+   :members:

@@ -253,7 +253,7 @@ class _ClassifierMixin(ClassifierMixin):
         return len(classes), classes
 
     def predict_proba(self, X):
-        """Return uncalibrated softmax probabilities in classes_ order."""
+        """Return uncalibrated softmax probabilities in ``classes_`` order."""
         return softmax(self._raw_predictions(X), axis=1)
 
 

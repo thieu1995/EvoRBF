@@ -1,0 +1,50 @@
+EvoRBF 2.1.0
+============
+
+.. note::
+
+   Archived release from 5 June 2025. This version uses MEALPY 3.0.2
+   and the ``optim_params`` spelling.
+
+Install in a separate environment
+---------------------------------
+
+The archived example was tested with Python 3.11 and these dependency versions.
+
+.. code-block:: console
+
+   $ python -m pip install evorbf==2.1.0 mealpy==3.0.2 permetrics==2.0.0 numpy==1.26.0 pandas==2.1.4 scipy==1.11.4 scikit-learn==1.3.2
+
+`Release source <https://github.com/thieu1995/EvoRBF/tree/v2.1.0>`_ ·
+`Examples <https://github.com/thieu1995/EvoRBF/tree/v2.1.0/examples>`_ ·
+`Original guide <https://github.com/thieu1995/EvoRBF/blob/v2.1.0/docs/source/pages/quick_start.rst>`_
+
+Training and scoring
+--------------------
+
+Pass ``lb``, ``ub``, ``mode``, ``n_workers`` and ``termination`` to the
+NIA model constructor. The standard and advanced families use a closed-form
+linear readout. Use ``NiaRbfTuner`` for cross-validation of the standard model.
+
+.. code-block:: python
+
+   from evorbf import NiaRbfRegressor
+   from sklearn.datasets import load_diabetes
+   from sklearn.model_selection import train_test_split
+
+   X, y = load_diabetes(return_X_y=True)
+   X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+   model = NiaRbfRegressor(size_hidden=10, center_finder="kmeans",
+                           optim="OriginalWOA", optim_params={"epoch": 10, "pop_size": 20},
+                           obj_name="MSE", lb=0.01, ub=2.0, mode="single", seed=42)
+   model.fit(X_train, y_train)
+   print(model.scores(X_test, y_test, list_metrics=["RMSE", "MAE"]))
+
+Regression ``score`` reports squared correlation. Classifier
+``predict_proba`` returns raw outputs in this release. For a comparison
+with 2.2, see :doc:`../pages/training`.
+
+API from tag v2.1.0
+-------------------
+
+.. include:: 2.1.0.inc

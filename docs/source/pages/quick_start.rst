@@ -1,87 +1,61 @@
-============
-Installation
-============
+Installation and quick start
+============================
 
-* Install the `current PyPI release <https://pypi.python.org/pypi/evorbf />`_::
+EvoRBF requires Python 3.8 or later. To install the
+`published package <https://pypi.org/project/evorbf/>`_, run
 
-   $ pip install evorbf==2.1.0
+.. code-block:: console
 
+   $ python -m pip install evorbf
 
-* Install directly from source code::
+For the new 2.2 estimators during development, use a checkout of the development branch.
 
-   $ git clone https://github.com/thieu1995/evorbf.git
-   $ cd evorbf
-   $ python setup.py install
+.. code-block:: console
 
-* In case, you want to install the development version from Github::
+   $ git clone -b dev/2.2.0 https://github.com/thieu1995/EvoRBF.git
+   $ cd EvoRBF
+   $ python -m pip install -e ".[dev]"
+   $ python -c "import evorbf; print(evorbf.__version__)"
 
-   $ pip install git+https://github.com/thieu1995/evorbf
+The runtime dependencies include NumPy, SciPy, scikit-learn, pandas,
+MEALPY 3.1.0 or later and PerMetrics 2.2.0 or later.
 
+Classify with a pipeline
+------------------------
 
-After installation, you can import EvoRBF as any other Python module::
+Split off test data before selecting a model. The pipeline learns its
+scaling parameters separately in each cross-validation fold. Passing a
+seed also fixes the choice of centers.
 
-   $ python
-   >>> import evorbf
-   >>> evorbf.__version__
+>>> from sklearn.datasets import load_iris
+>>> from sklearn.model_selection import GridSearchCV, train_test_split
+>>> from sklearn.pipeline import Pipeline
+>>> from evorbf import DataTransformer, RbfClassifier
+>>> X, y = load_iris(return_X_y=True)
+>>> X_train, X_test, y_train, y_test = train_test_split(
+...     X, y, test_size=0.2, stratify=y, random_state=42)
+>>> pipeline = Pipeline([("scale", DataTransformer()), ("rbf", RbfClassifier(seed=42))])
+>>> search = GridSearchCV(pipeline, {"rbf__size_hidden": [8, 16],
+...                                  "rbf__sigmas": [0.5, 1.5]}, scoring="balanced_accuracy", cv=3)
+>>> _ = search.fit(X_train, y_train)
+>>> search.predict_proba(X_test).shape
+(30, 3)
+>>> 0 <= search.score(X_test, y_test) <= 1
+True
 
-========
-Examples
-========
+Regression
+----------
 
-In this section, we will explore the usage of the EvoRBF model with the assistance of a dataset. While all the
-preprocessing steps mentioned below can be replicated using Scikit-Learn, we have implemented some utility functions
-to provide users with convenience and faster usage
+Use a vector for a single output or a matrix for multiple targets.
+``score`` reports the coefficient of determination. It can be negative
+on unseen data.
 
-.. code-block:: python
+>>> from evorbf import RbfRegressor
+>>> model = RbfRegressor(size_hidden=12, sigmas=1.5, seed=42)
+>>> _ = model.fit(X_train[:, :2], X_train[:, 2:])
+>>> model.predict(X_test[:, :2]).shape
+(30, 2)
 
-    import numpy as np
-    from evorbf import Data, NiaRbfRegressor
-    from sklearn.datasets import load_diabetes
-
-    ## Load data object
-    # total samples = 442, total features = 10
-    X, y = load_diabetes(return_X_y=True)
-    data = Data(X, y)
-
-    ## Split train and test
-    data.split_train_test(test_size=0.2, random_state=2)
-    print(data.X_train.shape, data.X_test.shape)
-
-    ## Scaling dataset
-    data.X_train, scaler_X = data.scale(data.X_train, scaling_methods=("standard"))
-    data.X_test = scaler_X.transform(data.X_test)
-
-    data.y_train, scaler_y = data.scale(data.y_train, scaling_methods=("standard", ))
-    data.y_test = scaler_y.transform(np.reshape(data.y_test, (-1, 1)))
-
-    ## Create model
-    opt_paras = {"name": "WOA", "epoch": 500, "pop_size": 20}
-    model = NiaRbfRegressor(size_hidden=25, center_finder="kmeans", regularization=False, obj_name="MSE",
-                            optim="BaseGA", optim_params=opt_paras, verbose=True, seed=42)
-
-    ## Train the model
-    model.fit(data.X_train, data.y_train)
-
-    ## Test the model
-    y_pred = model.predict(data.X_test)
-
-    print(model.optimizer.g_best.solution)
-    ## Calculate some metrics
-    print(model.score(X=data.X_test, y=data.y_test, method="RMSE"))
-    print(model.scores(X=data.X_test, y=data.y_test, list_metrics=["R2", "R", "KGE", "MAPE"]))
-    print(model.evaluate(y_true=data.y_test, y_pred=y_pred, list_metrics=["MSE", "RMSE", "R2S", "NSE", "KGE", "MAPE"]))
-
-
-
-A real-world dataset contains features that vary in magnitudes, units, and range. We would suggest performing
-normalization when the scale of a feature is irrelevant or misleading. Feature Scaling basically helps to normalize
-the data within a particular range.
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
+For one input feature, provide a two-dimensional array such as
+``X.reshape(-1, 1)``. The convenience method ``Data.scale`` also accepts
+a vector and returns both the transformed array and its fitted transformer.

@@ -1,0 +1,52 @@
+EvoRBF 1.0.0
+============
+
+.. note::
+
+   Archived release from 11 May 2024. The estimator names in this release
+   start with ``Ina``. Use the version links to switch to a newer API.
+
+Install in a separate environment
+---------------------------------
+
+The archived example was tested with Python 3.11 and these dependency versions.
+
+.. code-block:: console
+
+   $ python -m pip install evorbf==1.0.0 mealpy==3.0.1 permetrics==2.0.0 numpy==1.26.0 pandas==2.1.4 scipy==1.11.4 scikit-learn==1.3.2
+
+`Release source <https://github.com/thieu1995/EvoRBF/tree/v1.0.0>`_ ·
+`Examples <https://github.com/thieu1995/EvoRBF/tree/v1.0.0/examples>`_ ·
+`Original guide <https://github.com/thieu1995/EvoRBF/blob/v1.0.0/docs/source/pages/quick_start.rst>`_
+
+Training and scoring
+--------------------
+
+Use ``RbfRegressor`` or ``RbfClassifier`` for a fixed Gaussian width.
+For automatic width selection, use ``InaRbfRegressor`` or
+``InaRbfClassifier``. Bounds belong to ``fit``. Set ``optimizer`` and
+``optimizer_paras`` on the estimator. This version spells the center
+finder ``"kmean"`` and exposes ``regularization`` and ``lamda``.
+
+.. code-block:: python
+
+   from evorbf import InaRbfRegressor
+   from sklearn.datasets import load_diabetes
+   from sklearn.model_selection import train_test_split
+
+   X, y = load_diabetes(return_X_y=True)
+   X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+   model = InaRbfRegressor(size_hidden=10, center_finder="kmean",
+                           optimizer="BaseGA", optimizer_paras={"epoch": 10, "pop_size": 20},
+                           obj_name="MSE", seed=42)
+   model.fit(X_train, y_train, lb=0.01, ub=2.0)
+   print(model.score(X_test, y_test, method="RMSE"))
+
+For several metrics, use ``scores(X, y, list_methods=["MSE", "MAE"])``.
+``InaRbfTuner`` tunes the hyperparameters of the standard model with
+cross-validation. Use the original release dependencies for historical experiments.
+
+API from tag v1.0.0
+-------------------
+
+.. include:: 1.0.0.inc

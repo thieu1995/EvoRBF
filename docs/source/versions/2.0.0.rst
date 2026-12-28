@@ -1,0 +1,50 @@
+EvoRBF 2.0.0
+============
+
+.. note::
+
+   Archived release from 1 December 2024. This release introduced
+   ``AdvancedRbfNet``, ``AdvancedRbfClassifier`` and ``AdvancedRbfRegressor``.
+
+Install in a separate environment
+---------------------------------
+
+The archived example was tested with Python 3.11 and these dependency versions.
+
+.. code-block:: console
+
+   $ python -m pip install evorbf==2.0.0 mealpy==3.0.1 permetrics==2.0.0 numpy==1.26.0 pandas==2.1.4 scipy==1.11.4 scikit-learn==1.3.2
+
+`Release source <https://github.com/thieu1995/EvoRBF/tree/v2.0.0>`_ ·
+`Examples <https://github.com/thieu1995/EvoRBF/tree/v2.0.0/examples>`_ ·
+`Original guide <https://github.com/thieu1995/EvoRBF/blob/v2.0.0/docs/source/pages/quick_start.rst>`_
+
+Training and scoring
+--------------------
+
+The ``Ina`` classes became ``NiaRbfRegressor``, ``NiaRbfClassifier``
+and ``NiaRbfTuner``. The keyword for optimizer settings is ``optim_paras``.
+Use ``center_finder="kmeans"`` and ``reg_lambda`` for standard models.
+Advanced models can use custom kernels and clustering-based center finders.
+
+.. code-block:: python
+
+   from evorbf import NiaRbfRegressor
+   from sklearn.datasets import load_diabetes
+   from sklearn.model_selection import train_test_split
+
+   X, y = load_diabetes(return_X_y=True)
+   X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+   model = NiaRbfRegressor(size_hidden=10, center_finder="kmeans",
+                           optim="BaseGA", optim_paras={"epoch": 10, "pop_size": 20},
+                           obj_name="MSE", seed=42)
+   model.fit(X_train, y_train, lb=0.01, ub=2.0)
+   print(model.scores(X_test, y_test, list_metrics=["RMSE", "MAE"]))
+
+Use ``score(X, y)`` for the default score. The earlier ``method`` keyword
+was removed. In this release regression scoring uses squared correlation.
+
+API from tag v2.0.0
+-------------------
+
+.. include:: 2.0.0.inc

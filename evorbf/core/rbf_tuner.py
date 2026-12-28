@@ -57,7 +57,7 @@ class NiaRbfTuner(BaseEstimator):
     including pipeline options such as rbf__size_hidden. When estimator is
     omitted, tune a standard RBF. Pass a Pipeline to fit preprocessing inside
     each fold. cv accepts an integer, a splitter or precomputed splits.
-    best_score_ is the unmodified PerMetrics value, including for losses.
+    ``best_score_`` is the unmodified PerMetrics value, including for losses.
     """
 
     # Keep the 2.1 public names as aliases of fitted attributes.

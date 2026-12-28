@@ -105,7 +105,7 @@ class _BaseDeepRbf(BaseRbf):
 
     @property
     def transformer_(self):
-        """Fitted RbfTransformer, including centers_ and sigmas_ per layer."""
+        """Fitted RbfTransformer, including ``centers_`` and ``sigmas_`` per layer."""
         return self.network_.transformer
 
 

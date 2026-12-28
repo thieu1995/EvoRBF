@@ -31,7 +31,7 @@ class BaseAdvancedRbf(BaseRbf):
 class AdvancedRbfNet(_RegressorMixin, BaseAdvancedRbf):
     """Fit the advanced network directly on numeric targets or one-hot matrices.
 
-    The fitted finder and kernel are stored as center_finder_ and rbf_kernel_.
+    The fitted finder and kernel are stored as ``center_finder_`` and ``rbf_kernel_``.
     Built-in finders inherit seed unless finder_params supplies its own seed.
     """
 

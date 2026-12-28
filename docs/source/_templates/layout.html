@@ -1,0 +1,10 @@
+{% extends "!layout.html" %}
+{% block sidebartitle %}
+  {{ super() }}
+  <nav class="release-links" aria-label="Documentation versions">
+    <a href="{{ pathto('index') }}"{% if not pagename.startswith('versions/') %} aria-current="true"{% endif %}>{{ release }}</a>
+    {% for v in archive_versions %}
+      <a href="{{ pathto('versions/' ~ v) }}"{% if pagename == 'versions/' ~ v %} aria-current="page"{% endif %}>{{ v }}</a>
+    {% endfor %}
+  </nav>
+{% endblock %}
