@@ -5,6 +5,7 @@
 # --------------------------------------------------%
 
 import pytest
+from sklearn.metrics import r2_score
 from sklearn.datasets import make_regression
 from evorbf import NiaRbfRegressor
 
@@ -54,7 +55,7 @@ def test_score(sample_data):
     # Calculate the score
     score = model.score(X, y)
     assert isinstance(score, float)  # Score should be a float
-    assert score >= 0  # R^2 score should be non-negative for a good model
+    assert score == pytest.approx(r2_score(y, model.predict(X)))
 
 
 def test_scores(sample_data):

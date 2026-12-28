@@ -35,7 +35,7 @@ class Kernel(ABC):
         """
         pass
 
-    def get_params(self):
+    def get_params(self, deep=True):
         """
         Get the current hyperparameters of the RBF kernel.
 
@@ -52,6 +52,7 @@ class Kernel(ABC):
             kwargs: Hyperparameters to update.
         """
         self.params.update(kwargs)
+        return self
 
 
 class GaussianKernel(Kernel):
@@ -63,7 +64,9 @@ class GaussianKernel(Kernel):
 
     def compute(self, x, c):
         sigma = self.params['sigma']
-        return np.exp(-np.linalg.norm(x - c, axis=1)**2 / (2 * sigma**2))
+        if not np.isfinite(sigma) or sigma <= 0:
+            raise ValueError("sigma must be positive and finite")
+        return np.exp(-np.linalg.norm(x - c, axis=-1)**2 / (2 * sigma**2))
 
 
 class MultiquadricKernel(Kernel):
@@ -75,7 +78,9 @@ class MultiquadricKernel(Kernel):
 
     def compute(self, x, c):
         sigma = self.params['sigma']
-        return np.sqrt(np.linalg.norm(x - c, axis=1)**2 + sigma**2)
+        if not np.isfinite(sigma) or sigma <= 0:
+            raise ValueError("sigma must be positive and finite")
+        return np.sqrt(np.linalg.norm(x - c, axis=-1)**2 + sigma**2)
 
 
 class InverseMultiquadricKernel(Kernel):
@@ -87,7 +92,9 @@ class InverseMultiquadricKernel(Kernel):
 
     def compute(self, x, c):
         sigma = self.params['sigma']
-        return 1.0 / np.sqrt(np.linalg.norm(x - c, axis=1)**2 + sigma**2)
+        if not np.isfinite(sigma) or sigma <= 0:
+            raise ValueError("sigma must be positive and finite")
+        return 1.0 / np.sqrt(np.linalg.norm(x - c, axis=-1)**2 + sigma**2)
 
 
 class LinearKernel(Kernel):
@@ -95,4 +102,4 @@ class LinearKernel(Kernel):
     Linear radial basis function kernel.
     """
     def compute(self, x, c):
-        return np.linalg.norm(x - c, axis=1)
+        return np.linalg.norm(x - c, axis=-1)

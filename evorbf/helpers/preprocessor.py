@@ -261,23 +261,24 @@ class Data:
         self.y = self.check_y(y)
         self.name = name
         self.X_train, self.y_train, self.X_test, self.y_test = None, None, None, None
+        self.X_valid, self.y_valid = None, None
 
     @staticmethod
     def check_y(y):
         if y is None:
             return y
-        y = np.squeeze(np.asarray(y))
+        y = np.asarray(y)
         if y.ndim == 1:
             y = np.reshape(y, (-1, 1))
         return y
 
     @staticmethod
     def scale(X, scaling_methods=('standard', ), list_dict_paras=None):
-        X = np.squeeze(np.asarray(X))
+        X = np.asarray(X)
         if X.ndim == 1:
             X = np.reshape(X, (-1, 1))
         if X.ndim >= 3:
-            raise TypeError(f"Invalid X data type. It should be array-like with shape (n samples, m features)")
+            raise TypeError("Invalid X data type. It should be array-like with shape (n samples, m features)")
         scaler = DataTransformer(scaling_methods=scaling_methods, list_dict_paras=list_dict_paras)
         data = scaler.fit_transform(X)
         return data, scaler
@@ -286,7 +287,7 @@ class Data:
     def encode_label(y):
         y = np.squeeze(np.asarray(y))
         if y.ndim != 1:
-            raise TypeError(f"Invalid y data type. It should be a vector / array-like with shape (n samples,)")
+            raise TypeError("Invalid y data type. It should be a vector / array-like with shape (n samples,)")
         scaler = LabelEncoder()
         data = scaler.fit_transform(y)
         return data, scaler
@@ -296,10 +297,31 @@ class Data:
         """
         The wrapper of the split_train_test function in scikit-learn library.
         """
-        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(self.X, self.y, test_size=test_size,
-                        train_size=train_size, random_state=random_state, shuffle=shuffle, stratify=stratify)
+        split = train_test_split(self.X, self.y, test_size=test_size, train_size=train_size,
+                                 random_state=random_state, shuffle=shuffle, stratify=stratify)
         if not inplace:
-            return self.X_train, self.X_test, self.y_train, self.y_test
+            return tuple(split)
+        self.X_train, self.X_test, self.y_train, self.y_test = split
+        self.X_valid, self.y_valid = None, None
+
+    def split_train_validation_test(self, validation_size=0.2, test_size=0.2, random_state=41,
+                                    shuffle=True, stratify=False, inplace=True):
+        """Split by fractions of the original dataset, reserving test data first.
+
+        Use stratify=True for classification. With inplace=False, return
+        (X_train, X_valid, X_test, y_train, y_valid, y_test).
+        """
+        if not (0 < test_size < 1 and 0 < validation_size < 1 - test_size):
+            raise ValueError("Both fractions must be positive and sum to less than one")
+        X, X_test, y, y_test = train_test_split(self.X, self.y, test_size=test_size, random_state=random_state,
+                                                shuffle=shuffle, stratify=self.y if stratify else None)
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            X, y, test_size=validation_size / (1 - test_size), random_state=random_state,
+            shuffle=shuffle, stratify=y if stratify else None)
+        if not inplace:
+            return X_train, X_valid, X_test, y_train, y_valid, y_test
+        self.X_train, self.X_valid, self.X_test = X_train, X_valid, X_test
+        self.y_train, self.y_valid, self.y_test = y_train, y_valid, y_test
 
     def set_train_test(self, X_train=None, y_train=None, X_test=None, y_test=None):
         """
@@ -312,6 +334,7 @@ class Data:
         X_test : np.ndarray
         y_test : np.ndarray
         """
+        self.X_valid, self.y_valid = None, None
         self.X_train = X_train
         self.y_train = y_train
         self.X_test = X_test

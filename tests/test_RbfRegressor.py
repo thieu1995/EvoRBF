@@ -5,6 +5,7 @@
 # --------------------------------------------------%
 
 import pytest
+from sklearn.metrics import r2_score
 import numpy as np
 from sklearn.datasets import make_regression
 from evorbf import RbfRegressor
@@ -42,7 +43,7 @@ def test_rbf_regressor_score(rbf_regressor, data):
     rbf_regressor.fit(X, y)
     score = rbf_regressor.score(X, y)
     assert isinstance(score, float)
-    assert score >= 0.0  # Assuming R2 score is non-negative
+    assert score == pytest.approx(r2_score(y, rbf_regressor.predict(X)))
 
 
 def test_rbf_regressor_scores(rbf_regressor, data):

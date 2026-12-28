@@ -33,7 +33,7 @@ def test_classifier_fit_predict(sample_data):
     """Test fitting and predicting with NiaRbfClassifier."""
     model = NiaRbfClassifier(size_hidden=10, center_finder="kmeans", obj_name="F1S", regularization=True,
                              seed=42, optim="BaseGA", optim_params={"epoch": 30, "pop_size": 20})
-    model.fit(sample_data.X_train, sample_data.y_train)
+    model.fit(sample_data.X_train, sample_data.y_train.ravel())
     predictions = model.predict(sample_data.X_test)
     assert predictions.shape == (sample_data.X_test.shape[0],)
     assert len(np.unique(predictions)) > 0  # Check there are predictions and not empty
@@ -44,7 +44,7 @@ def test_classifier_score(sample_data):
     model = NiaRbfClassifier(size_hidden=10, center_finder="kmeans", regularization=True,
                              obj_name="F1S", seed=42,
                              optim="BaseGA", optim_params={"epoch": 30, "pop_size": 20})
-    model.fit(sample_data.X_train, sample_data.y_train)
+    model.fit(sample_data.X_train, sample_data.y_train.ravel())
     score = model.score(sample_data.X_test, sample_data.y_test)
     assert isinstance(score, float)  # Score should be a float
     assert 0 <= score <= 1  # Score should be between 0 and 1 for accuracy
@@ -55,7 +55,7 @@ def test_classifier_metrics(sample_data):
     model = NiaRbfClassifier(size_hidden=10, center_finder="kmeans", regularization=True,
                              obj_name="F1S", seed=42,
                              optim="BaseGA", optim_params={"epoch": 30, "pop_size": 20})
-    model.fit(sample_data.X_train, sample_data.y_train)
+    model.fit(sample_data.X_train, sample_data.y_train.ravel())
     metrics = model.evaluate(sample_data.y_test, model.predict(sample_data.X_test), list_metrics=["AS", "RS"])
     assert isinstance(metrics, dict)  # Should return a dictionary of metrics
     assert "AS" in metrics  # Ensure that specific metrics are returned

@@ -38,9 +38,9 @@ setuptools.setup(
     long_description=readme(),
     long_description_content_type="text/markdown",
     keywords=["radial basis function", "machine learning", "artificial intelligence",
-              " deep learning", "neural networks", "single hidden layer network", "metaheuristic-based RBF"
+              " deep learning", "neural networks", "single hidden layer network", "metaheuristic-based RBF",
               "random projection", "kernel methods", "feature extraction", "classification", "regression",
-              "supervised learning", "optimization algorithms", "Kernel RBF", "Cross-validation"
+              "supervised learning", "optimization algorithms", "Kernel RBF", "Cross-validation",
               "Genetic algorithm (GA)", "Particle swarm optimization (PSO)", "Ant colony optimization (ACO)",
               "Differential evolution (DE)", "Simulated annealing", "Grey wolf optimizer (GWO)", "Whale Optimization Algorithm (WOA)",
               "confusion matrix", "recall", "precision", "accuracy", "K-Nearest Neighbors", "random forest",
@@ -53,7 +53,7 @@ setuptools.setup(
         'Documentation': 'https://evorbf.readthedocs.io/',
         'Source Code': 'https://github.com/thieu1995/evorbf',
         'Bug Tracker': 'https://github.com/thieu1995/evorbf/issues',
-        'Change Log': 'https://github.com/thieu1995/evorbf/blob/master/ChangeLog.md',
+        'Change Log': 'https://github.com/thieu1995/evorbf/blob/main/ChangeLog.md',
         'Forum': 'https://t.me/+fRVCJGuGJg1mNDg1',
     },
     packages=setuptools.find_packages(exclude=['tests*', 'examples*']),
@@ -74,6 +74,7 @@ setuptools.setup(
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "Topic :: System :: Benchmark",
         "Topic :: Scientific/Engineering",
         "Topic :: Scientific/Engineering :: Mathematics",
@@ -88,7 +89,7 @@ setuptools.setup(
     ],
     install_requires=REQUIREMENTS,
     extras_require={
-        "dev": ["pytest==7.1.2", "pytest-cov==4.0.0", "flake8>=4.0.1"],
+        "dev": ["pytest>=8.3.5", "pytest-cov>=5", "flake8>=4.0.1"],
     },
     python_requires='>=3.8',
 )

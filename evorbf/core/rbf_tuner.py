@@ -1,344 +1,170 @@
-#!/usr/bin/env python
-# Created by "Thieu" at 11:11, 11/05/2024 ----------%                                                                               
-#       Email: nguyenthieu2102@gmail.com            %                                                    
-#       Github: https://github.com/thieu1995        %                         
-# --------------------------------------------------%
+"""Cross-validated MEALPY search with a fresh estimator for every fold."""
 
-import inspect
-import pickle
-import pprint
+from operator import attrgetter
+
 import numpy as np
-import pandas as pd
-from pathlib import Path
-from sklearn.model_selection import KFold
-from mealpy import Problem, get_optimizer_by_class, Optimizer
-from permetrics import ClassificationMetric, RegressionMetric
-from evorbf.helpers.metrics import get_all_classification_metrics, get_all_regression_metrics
-from evorbf.helpers import validator
-from evorbf import RbfRegressor, RbfClassifier
+from mealpy import FloatVar, Problem
+from sklearn.base import BaseEstimator, clone, is_classifier
+from sklearn.model_selection import KFold, StratifiedKFold, check_cv
+from sklearn.utils.metaestimators import available_if
+from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_is_fitted
+
+from evorbf.core.base_rbf import BaseRbf
+from evorbf.core.optimization import solve
+from evorbf.core.standard_rbf import RbfRegressor, RbfClassifier
+from evorbf.helpers.metrics import estimator_metric, evaluate_metrics, metric_direction
+from evorbf.helpers.validation import validate_data
 
 
 class HyperparameterProblem(Problem):
-    """
-    A class for defining a hyperparameter optimization problem using cross-validation.
+    """Reuse the same folds across candidates. Each fold fits its own pipeline."""
 
-    Inherits from the `Problem` class and implements an objective function to evaluate
-    a given set of hyperparameters by training and evaluating a specified model class
-    using cross-validation.
-
-    Attributes:
-        model_class (type): The class of the model to be optimized.
-        model (object): The model instance created during optimization.
-        X (array-like): The feature matrix for training the model.
-        y (array-like): The target variable for training the model.
-        metric_class (type): The class used for evaluating the model's performance.
-        obj_name (str): The name of the metric to be extracted from the metric class.
-        cv (int): The number of folds in cross-validation (default is 5).
-        seed (int): The seed for random number generation for reproducibility.
-        kf (KFold): The cross-validation iterator.
-
-    Methods:
-        obj_func(x):
-            Evaluates the performance of the model with given hyperparameters using
-            cross-validation and returns the mean performance score.
-    """
     def __init__(self, bounds=None, minmax="max", X=None, y=None, model_class=None,
-                 metric_class=None, obj_name=None, cv=5, seed=None, **kwargs):
-        """
-        Initializes the HyperparameterProblem with the given bounds and other attributes.
-
-        Parameters:
-            bounds (list of tuples): The search space for hyperparameters, each tuple
-                                     represents the min and max values for a parameter.
-            minmax (str): Indicates whether the objective function should be maximized
-                          ("max") or minimized ("min").
-            X (array-like): The feature matrix for training the model.
-            y (array-like): The target variable for training the model.
-            model_class (type): The class of the model to be optimized.
-            metric_class (type): The class used for evaluating the model's performance.
-            obj_name (str): The specific metric name to be used for model evaluation.
-            cv (int): The number of folds for cross-validation (default is 5).
-            seed (int): The seed for random number generation to ensure reproducibility.
-            **kwargs: Additional keyword arguments passed to the parent class's initializer.
-        """
-        super().__init__(bounds, minmax, **kwargs)
-        self.model_class = model_class
-        self.model =None
-        self.X = X
-        self.y = y
-        self.metric_class = metric_class
+                 metric_class=None, obj_name=None, cv=5, seed=None, estimator=None, **kwargs):
+        super().__init__(bounds, minmax, seed=seed, **kwargs)
+        self.X, self.y = X, y
+        self.estimator = model_class() if estimator is None else estimator
+        classification = is_classifier(self.estimator)
+        self.task = "classification" if classification else "regression"
         self.obj_name = obj_name
-        self.cv = cv
-        self.seed = seed
-        self.kf = KFold(n_splits=cv, shuffle=True, random_state=self.seed)
+        if isinstance(cv, (int, np.integer)):
+            splitter = StratifiedKFold if classification else KFold
+            self.kf = splitter(n_splits=cv, shuffle=True, random_state=seed)
+        else:
+            self.kf = check_cv(cv, y, classifier=classification)
+        self.splits = list(self.kf.split(X, y))
+        if not self.splits:
+            raise ValueError("cv must yield at least one fold")
+
+    def build_estimator(self, params):
+        model = clone(self.estimator).set_params(**params)
+        # Seed unconfigured steps too, including a transformer inside a pipeline.
+        updates = {key: self.seed for key, value in model.get_params().items()
+                   if value is None and key.split("__")[-1] in ("seed", "random_state")}
+        return model.set_params(**updates)
 
     def obj_func(self, x):
-        """
-        Evaluates the model's performance for a given set of hyperparameters using
-        cross-validation and returns the mean performance score.
-
-        Parameters:
-            x (array-like): The hyperparameter configuration to be evaluated.
-
-        Returns:
-            float: The mean score of the model across all cross-validation folds.
-        """
-        x_decoded = self.decode_solution(x)
-        self.model = self.model_class(**x_decoded)
+        params = self.decode_solution(x)
         scores = []
-        # Perform custom cross-validation
-        for train_idx, test_idx in self.kf.split(self.X):
-            # Split the data into training and test sets
-            X_train, X_test = self.X[train_idx], self.X[test_idx]
-            y_train, y_test = self.y[train_idx], self.y[test_idx]
-            # Train the model on the training set
-            self.model.fit(X_train, y_train)
-            # Make predictions on the test set
-            y_pred = self.model.predict(X_test)
-            # Calculate accuracy for the current fold
-            mt = self.metric_class(y_test, y_pred)
-            score = mt.get_metric_by_name(self.obj_name)[self.obj_name]
-            # Accumulate accuracy across folds
-            scores.append(score)
-        return np.mean(scores)
+        for train, valid in self.splits:
+            model = self.build_estimator(params)
+            model.fit(self.X[train], self.y[train])
+            scores.append(estimator_metric(model, self.X[valid], self.y[valid], self.task, self.obj_name))
+        return float(np.mean(scores))
 
 
-class NiaRbfTuner:
-    """
-    A class for tuning hyperparameters of Radial Basis Function (RBF) neural networks using optimization algorithms.
+class NiaRbfTuner(BaseEstimator):
+    """Tune a regression or classification estimator by cross-validation.
 
-    This class supports both regression and classification tasks and can be configured to use different optimization
-    algorithms from the Mealpy library to find the best set of hyperparameters for an RBF model.
-
-    Attributes:
-        SUPPORTED_CLS_METRICS (dict): Dictionary of supported metrics for classification tasks.
-        SUPPORTED_REG_METRICS (dict): Dictionary of supported metrics for regression tasks.
-        network_class (type): The class of the RBF network, either `RbfRegressor` or `RbfClassifier`.
-        scoring (str): The metric used for evaluating the model performance.
-        minmax (str): Indicates whether the scoring metric should be maximized or minimized.
-        metric_class (type): The class for the metric used for model evaluation, either `RegressionMetric` or `ClassificationMetric`.
-        seed (int or None): Random seed for reproducibility.
-        problem_type (str): Indicates whether the problem is a "regression" or "classification" task.
-        bounds (list of tuples): The search space for hyperparameters.
-        cv (int): The number of folds in cross-validation.
-        verbose (str): Level of verbosity for the optimization process.
-        optim_params (dict or None): Parameters for the optimization algorithm.
-        optimizer (Optimizer): The optimization algorithm used for tuning hyperparameters.
-        best_params (dict or None): The best hyperparameters found.
-        best_estimator (object or None): The trained model with the best hyperparameters.
-        loss_train (list or None): The training loss history during the optimization process.
-        mode (str, optional) : Mode for optimization (default is 'single').
-        n_workers (int, optional): Number of workers for parallel processing (default is None).
-        termination (any, optional): Termination criteria for optimization (default is None).
-
-    Methods:
-        _set_optim(optim, optim_params):
-            Initializes and returns the optimizer instance based on the provided algorithm name and parameters.
-        fit(X, y):
-            Fits the model to the training data and optimizes the hyperparameters using the specified optimizer.
-        predict(X):
-            Predicts the target values for the input data using the trained model.
+    bounds contains named MEALPY variables. Names map to set_params keys,
+    including pipeline options such as rbf__size_hidden. When estimator is
+    omitted, tune a standard RBF. Pass a Pipeline to fit preprocessing inside
+    each fold. cv accepts an integer, a splitter or precomputed splits.
+    best_score_ is the unmodified PerMetrics value, including for losses.
     """
 
-    SUPPORTED_CLS_METRICS = get_all_classification_metrics()
-    SUPPORTED_REG_METRICS = get_all_regression_metrics()
+    # Keep the 2.1 public names as aliases of fitted attributes.
+    problem = property(attrgetter("problem_"))
+    optimizer = property(attrgetter("optimizer_"))
+    best_estimator = property(attrgetter("best_estimator_"))
+    best_score = property(attrgetter("best_score_"))
+    best_params = property(attrgetter("best_params_"))
+    loss_train = property(attrgetter("loss_train_"))
 
-    def __init__(self, problem_type="regression", bounds=None, cv=5, scoring="MSE",
+    SUPPORTED_CLS_METRICS = BaseRbf.SUPPORTED_CLS_METRICS
+    SUPPORTED_REG_METRICS = BaseRbf.SUPPORTED_REG_METRICS
+
+    def __init__(self, problem_type="regression", bounds=None, cv=5, scoring=None,
                  optim="OriginalWOA", optim_params=None, verbose=True, seed=None,
-                 mode='single', n_workers=None, termination=None):
-        """
-        Initializes the NiaRbfTuner with the specified parameters and settings.
-
-        Parameters:
-            problem_type (str): Type of problem, "regression" or "classification" (default is "regression").
-            bounds (list of tuples): The search space for hyperparameters (default is None).
-            cv (int): The number of folds for cross-validation (default is 5).
-            scoring (str): The metric used for evaluating the model's performance (default is "MSE").
-            optim (str): The name of the optimization algorithm (default is "OriginalWOA").
-            optim_params (dict or None): Parameters for the optimization algorithm (default is None).
-            verbose (bool): If True, displays console output during optimization (default is True).
-            seed (int or None): Random seed for reproducibility (default is None).
-            mode (str, optional) : Mode for optimization (default is 'single').
-            n_workers (int, optional): Number of workers for parallel processing (default is None).
-            termination (any, optional): Termination criteria for optimization (default is None).
-        """
-        if problem_type == "regression":
-            self.network_class = RbfRegressor
-            self.scoring = validator.check_str("scoring", scoring, self.SUPPORTED_REG_METRICS)
-            self.minmax = self.SUPPORTED_REG_METRICS[self.scoring]
-            self.metric_class = RegressionMetric
-        else:
-            self.network_class = RbfClassifier
-            self.scoring = validator.check_str("scoring", scoring, self.SUPPORTED_CLS_METRICS)
-            self.minmax = self.SUPPORTED_CLS_METRICS[self.scoring]
-            self.metric_class = ClassificationMetric
-        self.seed = seed
+                 mode="single", n_workers=None, termination=None, estimator=None):
         self.problem_type = problem_type
         self.bounds = bounds
         self.cv = cv
-        self.verbose = verbose
-        self.optim_params = optim_params
+        self.scoring = scoring
         self.optim = optim
+        self.optim_params = optim_params
+        self.verbose = verbose
+        self.seed = seed
         self.mode = mode
         self.n_workers = n_workers
         self.termination = termination
+        self.estimator = estimator
 
-        self.optimizer = None
-        self.best_params = None
-        self.best_estimator = None
-        self.best_score = None
-        self.loss_train = None
+    @property
+    def _estimator_type(self):
+        return "classifier" if self.problem_type == "classification" else "regressor"
 
-    def __repr__(self, **kwargs):
-        """Pretty-print parameters like scikit-learn's Estimator.
-        """
-        param_order = list(inspect.signature(self.__init__).parameters.keys())
-        param_dict = {k: getattr(self, k) for k in param_order}
+    def __sklearn_tags__(self):
+        return self._default_estimator().__sklearn_tags__()
 
-        param_str = ", ".join(f"{k}={repr(v)}" for k, v in param_dict.items())
-        if len(param_str) <= 80:
-            return f"{self.__class__.__name__}({param_str})"
-        else:
-            formatted_params = ",\n  ".join(f"{k}={pprint.pformat(v)}" for k, v in param_dict.items())
-            return f"{self.__class__.__name__}(\n  {formatted_params}\n)"
-
-    def _set_optim(self, optim=None, optim_params=None):
-        """
-        Sets up the optimizer instance based on the algorithm name and parameters.
-
-        Parameters:
-            optim (str or Optimizer): The name of the optimizer as a string or an instance of an optimizer.
-            optim_params (dict): Parameters for the optimizer.
-
-        Returns:
-            Optimizer: An initialized optimizer instance.
-
-        Raises:
-            TypeError: If `optim` is neither a string nor an `Optimizer` instance.
-        """
-        if isinstance(optim, str):
-            opt_class = get_optimizer_by_class(optim)
-            if isinstance(optim_params, dict):
-                return opt_class(**optim_params)
-            else:
-                return opt_class(epoch=250, pop_size=20)
-        elif isinstance(optim, Optimizer):
-            if isinstance(optim_params, dict):
-                if "name" in optim_params:  # Check if key exists and remove it
-                    optim.name = optim_params.pop("name")
-                optim.set_parameters(optim_params)
-            return optim
-        else:
-            raise TypeError(f"`optim` needs to set as a string and supported by Mealpy library.")
+    def _default_estimator(self):
+        return RbfClassifier() if self.problem_type == "classification" else RbfRegressor()
 
     def fit(self, X, y):
-        """
-        Fits the RBF model to the training data and optimizes the hyperparameters.
-
-        Parameters:
-            X (array-like): The feature matrix for training.
-            y (array-like): The target variable for training.
-
-        Returns:
-            self: The instance of the fitted `NiaRbfTuner` with optimized hyperparameters.
-        """
-        log_to = "console" if self.verbose else "None"
-        self.optim_params = self.optim_params or {}
-        self.optimizer = self._set_optim(self.optim, self.optim_params)
-        self.problem = HyperparameterProblem(self.bounds, self.minmax, X, y,
-                                             self.network_class, self.metric_class,
-                                             obj_name=self.scoring, cv=self.cv, log_to=log_to)
-        self.optimizer.solve(self.problem, mode=self.mode, n_workers=self.n_workers,
-                             termination=self.termination, seed=self.seed)
-        self.best_params = self.optimizer.problem.decode_solution(self.optimizer.g_best.solution)
-        self.best_estimator = self.network_class(**{**self.best_params, "seed": self.seed})
-        self.best_estimator.fit(X, y)
-        self.loss_train = self.optimizer.history.list_global_best_fit
+        """Search on training folds, then refit the winner on all supplied data."""
+        classifier = self.problem_type == "classification"
+        name = self.scoring if self.scoring is not None else ("AS" if classifier else "MSE")
+        direction = metric_direction(self.problem_type, name)
+        X, y = validate_data(self, X, y, dtype=float, multi_output=not classifier, y_numeric=not classifier)
+        if classifier:
+            check_classification_targets(y)
+        estimator = self._default_estimator() if self.estimator is None else self.estimator
+        if is_classifier(estimator) != classifier:
+            raise ValueError("estimator must agree with problem_type")
+        bounds = self.bounds
+        if bounds is None:
+            bounds = [FloatVar(lb=0.01, ub=3.0, name="sigmas"), FloatVar(lb=0.0, ub=1.0, name="reg_lambda")]
+        problem = HyperparameterProblem(bounds, direction, X, y, estimator=estimator,
+                                        obj_name=name, cv=self.cv, seed=self.seed,
+                                        log_to="console" if self.verbose else None)
+        optimizer = solve(self, problem, {"epoch": 250, "pop_size": 20})
+        params = problem.decode_solution(optimizer.g_best.solution)
+        winner = problem.build_estimator(params).fit(X, y)
+        self.problem_ = problem
+        self.optimizer_ = optimizer
+        self.best_params_ = params
+        self.best_score_ = optimizer.g_best.target.fitness
+        self.best_estimator_ = winner
+        self.loss_train_ = optimizer.history.list_global_best_fit
+        if classifier:
+            self.classes_ = winner.classes_
+        elif hasattr(self, "classes_"):
+            del self.classes_
         return self
 
+    def _features(self, X):
+        check_is_fitted(self, "best_estimator_")
+        return validate_data(self, X, reset=False, dtype=float)
+
     def predict(self, X):
-        """
-        Predicts the target values for the input data using the trained model.
+        X = self._features(X)
+        return self.best_estimator_.predict(X)
 
-        Parameters:
-            X (array-like): The feature matrix for making predictions.
+    @available_if(lambda self: self.problem_type == "classification")
+    def predict_proba(self, X):
+        X = self._features(X)
+        return self.best_estimator_.predict_proba(X)
 
-        Returns:
-            array-like: Predicted target values.
+    def score(self, X, y, **kwargs):
+        X = self._features(X)
+        return self.best_estimator_.score(X, y, **kwargs)
 
-        Raises:
-            ValueError: If the model has not been trained yet.
-        """
-        if self.best_params is None or self.best_estimator is None:
-            raise ValueError(f"Model is not trained, please call the fit() function.")
-        return self.best_estimator.predict(X)
+    def evaluate(self, y_true, y_pred, list_metrics=None):
+        check_is_fitted(self, "best_estimator_")
+        return evaluate_metrics(self.problem_type, y_true, y_pred, list_metrics, getattr(self, "classes_", None))
 
     def save_convergence(self, save_path="history", filename="convergence.csv"):
-        """
-        Save the convergence (fitness value) during the training process to csv file.
+        BaseRbf.save_loss_train(self, save_path, filename)
 
-        Parameters
-        ----------
-        save_path : saved path (relative path, consider from current executed script path)
-        filename : name of the file, needs to have ".csv" extension
-        """
-        Path(save_path).mkdir(parents=True, exist_ok=True)
-        if self.loss_train is None:
-            print(f"{self.__class__.__name__} network doesn't have training loss!")
-        else:
-            data = {"epoch": list(range(1, len(self.loss_train) + 1)), "loss": self.loss_train}
-            pd.DataFrame(data).to_csv(f"{save_path}/{filename}", index=False)
+    def save_performance_metrics(self, y_true, y_pred, list_metrics=None, save_path="history", filename="metrics.csv"):
+        BaseRbf.save_metrics(self, y_true, y_pred, list_metrics, save_path, filename)
 
-    def save_performance_metrics(self, y_true, y_pred, list_metrics=("RMSE", "MAE"),
-                                 save_path="history", filename="metrics.csv"):
-        """
-        Save evaluation metrics to csv file
-
-        Parameters
-        ----------
-        y_true : ground truth data
-        y_pred : predicted output
-        list_metrics : list of evaluation metrics
-        save_path : saved path (relative path, consider from current executed script path)
-        filename : name of the file, needs to have ".csv" extension
-        """
-        Path(save_path).mkdir(parents=True, exist_ok=True)
-        results = self.best_estimator.evaluate(y_true, y_pred, list_metrics)
-        df = pd.DataFrame.from_dict(results, orient='index').T
-        df.to_csv(f"{save_path}/{filename}", index=False)
-
-    def save_y_predicted(self, X, y_true, save_path="history", filename="y_predicted.csv"):
-        """
-        Save the predicted results to csv file
-
-        Parameters
-        ----------
-        X : The features data, nd.ndarray
-        y_true : The ground truth data
-        save_path : saved path (relative path, consider from current executed script path)
-        filename : name of the file, needs to have ".csv" extension
-        """
-        Path(save_path).mkdir(parents=True, exist_ok=True)
-        y_pred = self.predict(X)
-        data = {"y_true": np.squeeze(np.asarray(y_true)), "y_pred": np.squeeze(np.asarray(y_pred))}
-        pd.DataFrame(data).to_csv(f"{save_path}/{filename}", index=False)
+    save_y_predicted = BaseRbf.save_y_predicted
 
     def save_model(self, save_path="history", filename="network.pkl"):
-        """
-        Save network to pickle file
-
-        Parameters
-        ----------
-        save_path : saved path (relative path, consider from current executed script path)
-        filename : name of the file, needs to have ".pkl" extension
-        """
-        Path(save_path).mkdir(parents=True, exist_ok=True)
-        if filename[-4:] != ".pkl":
-            filename += ".pkl"
-        pickle.dump(self, open(f"{save_path}/{filename}", 'wb'))
+        BaseRbf.save_model(self, save_path, filename)
 
     @staticmethod
     def load_model(load_path="history", filename="network.pkl"):
-        if filename[-4:] != ".pkl":
-            filename += ".pkl"
-        return pickle.load(open(f"{load_path}/{filename}", 'rb'))
+        return BaseRbf.load_model(load_path, filename)

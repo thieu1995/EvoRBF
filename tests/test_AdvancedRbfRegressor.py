@@ -6,6 +6,7 @@
 
 import numpy as np
 import pytest
+from sklearn.metrics import r2_score
 from sklearn.datasets import load_diabetes
 from sklearn.model_selection import train_test_split
 from evorbf import AdvancedRbfRegressor
@@ -36,7 +37,7 @@ def test_score(rbf_regressor):
     rbf_regressor.fit(X_train, y_train)
     score = rbf_regressor.score(X_test, y_test)
     assert isinstance(score, float), "The score should be a float value."
-    assert 0 <= score <= 1, "The R² score should be between 0 and 1."
+    assert score == pytest.approx(r2_score(y_test, rbf_regressor.predict(X_test)))
 
 
 def test_scores(rbf_regressor):

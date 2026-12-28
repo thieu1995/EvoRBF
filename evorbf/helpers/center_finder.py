@@ -49,6 +49,8 @@ class RandomFinder(CenterFinder):
         self.n_centers = n_centers
 
     def find_centers(self, X):
+        if not isinstance(self.n_centers, (int, np.integer)) or not 1 <= self.n_centers <= len(X):
+            raise ValueError(f"n_centers must be a positive integer no greater than n_samples={len(X)}")
         indices = self.generator.choice(len(X), self.n_centers, replace=False)
         return X[indices]
 
@@ -62,7 +64,7 @@ class KMeansFinder(CenterFinder):
         self.n_centers = n_centers
 
     def find_centers(self, X):
-        kmeans = KMeans(n_clusters=self.n_centers, n_init='auto', random_state=self.seed, **self.params)
+        kmeans = KMeans(n_clusters=self.n_centers, **{"n_init": "auto", "random_state": self.seed, **self.params})
         kmeans.fit(X)
         return kmeans.cluster_centers_
 
@@ -98,6 +100,5 @@ class DbscanFinder(CenterFinder):
         self.eps = eps
 
     def find_centers(self, X):
-        mean_shift = DBSCAN(eps=self.eps, min_samples=2, **self.params)
-        mean_shift.fit(X)
-        return mean_shift.components_
+        labels = DBSCAN(eps=self.eps, **{"min_samples": 2, **self.params}).fit_predict(X)
+        return np.asarray([X[labels == k].mean(axis=0) for k in np.unique(labels) if k != -1])
