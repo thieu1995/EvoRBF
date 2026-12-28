@@ -15,6 +15,7 @@ from evorbf.core.rbf_tuner import NiaRbfTuner
 from evorbf.core.advanced_rbf import AdvancedRbfNet, AdvancedRbfRegressor, AdvancedRbfClassifier
 from evorbf.core.deep_rbf import RbfTransformer, DeepRbfClassifier, DeepRbfRegressor
 from evorbf.core.ols_rbf import OlsRbfClassifier, OlsRbfRegressor
+from evorbf.core.gradient_rbf import GradientRbfClassifier, GradientRbfRegressor
 
 __all__ = [
     "IntegerVar", "StringVar", "FloatVar", "CategoricalVar", "SequenceVar",
@@ -22,4 +23,5 @@ __all__ = [
     "RbfClassifier", "NiaRbfTuner", "AdvancedRbfNet", "AdvancedRbfRegressor", "AdvancedRbfClassifier",
     "RbfTransformer", "DeepRbfClassifier", "DeepRbfRegressor",
     "OlsRbfClassifier", "OlsRbfRegressor",
+    "GradientRbfClassifier", "GradientRbfRegressor",
 ]
