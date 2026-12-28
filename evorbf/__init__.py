@@ -4,7 +4,7 @@
 #       Github: https://github.com/thieu1995        %                         
 # --------------------------------------------------%
 
-__version__ = "2.2.0.dev0"
+__version__ = "2.2.0"
 
 from mealpy import IntegerVar, StringVar, FloatVar, CategoricalVar, SequenceVar
 from evorbf.helpers.scaler import DataTransformer

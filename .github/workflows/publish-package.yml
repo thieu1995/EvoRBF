@@ -3,6 +3,7 @@ name: Tests & Publishes to PyPI
 on:
   push:
     branches: [main, "dev/**"]
+    tags: ["v2.2.0"]
   pull_request:
   release:
     types: [published]
@@ -74,7 +75,7 @@ jobs:
           cd "$RUNNER_TEMP"
           python -c "import evorbf; print(evorbf.__version__)"
       - name: Check release tag
-        if: github.event_name == 'release'
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(python -c 'from importlib.metadata import version; print(version("evorbf"))')
           test "${GITHUB_REF_NAME#v}" = "$version"
@@ -110,9 +111,41 @@ jobs:
           path: docs/build/html/
           if-no-files-found: error
 
-  publish:
+  github-release:
     needs: [test, build, docs]
-    if: github.event_name == 'release'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v2.2.0'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-package
+          path: dist
+      - name: Release the tested distributions from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")"
+          awk '/^# Version / {if (++section > 1) exit; next} /^-----/ {exit} {print}' ChangeLog.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "EvoRBF $GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md" dist/*
+          fi
+
+  publish:
+    # Releases created with GITHUB_TOKEN do not trigger a second workflow.
+    needs: [test, build, docs, github-release]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.build.result == 'success' &&
+      needs.docs.result == 'success' &&
+      (github.event_name == 'release' || needs.github-release.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       id-token: write

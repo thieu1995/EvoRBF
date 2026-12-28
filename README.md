@@ -76,12 +76,6 @@ Install the latest version from PyPI:
 pip install evorbf
 ```
 
-For the 2.2 development features, install from the development branch.
-
-```bash
-python -m pip install git+https://github.com/thieu1995/EvoRBF.git@dev/2.2.0
-```
-
 Verify installation:
 
 ```bash

@@ -8,11 +8,11 @@ EvoRBF requires Python 3.8 or later. To install the
 
    $ python -m pip install evorbf
 
-For the new 2.2 estimators during development, use a checkout of the development branch.
+To work with the 2.2.0 source code and examples, check out the release tag.
 
 .. code-block:: console
 
-   $ git clone -b dev/2.2.0 https://github.com/thieu1995/EvoRBF.git
+   $ git clone -b v2.2.0 https://github.com/thieu1995/EvoRBF.git
    $ cd EvoRBF
    $ python -m pip install -e ".[dev]"
    $ python -c "import evorbf; print(evorbf.__version__)"

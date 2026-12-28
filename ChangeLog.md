@@ -1,4 +1,4 @@
-# Version 2.2.0 (in development)
+# Version 2.2.0 (2026-12-28)
 
 ## 🧠 Models and training
 
