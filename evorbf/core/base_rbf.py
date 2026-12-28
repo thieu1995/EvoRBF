@@ -1,6 +1,5 @@
 """Shared Gaussian basis, readout and scikit-learn interface."""
 
-from dataclasses import dataclass
 import numbers
 import pickle
 from pathlib import Path
@@ -268,24 +267,41 @@ class _RegressorMixin(RegressorMixin):
         return {"multioutput": True}
 
 
-@dataclass
-class _WidthObjective:
-    """Immutable training inputs shared by candidates. No estimator is mutated."""
+class _RbfObjective:
+    """Evaluate an isolated candidate with no writes to the shared network."""
 
-    train_distances: np.ndarray
-    valid_distances: np.ndarray
-    y_train: np.ndarray
-    y_valid: np.ndarray
-    task: str
-    name: str
-    regularization: bool
+    def __init__(self, X_train, X_valid, y_train, y_valid, task, name, regularization, centers, move):
+        self.y_train, self.y_valid = y_train, y_valid
+        self.task, self.name = task, name
+        self.regularization = regularization
+        self.centers, self.move = centers, move
+        self.n_params = len(centers) + int(regularization)
+        if move:
+            self.X_train, self.X_valid = X_train, X_valid
+            self.low, self.high = X_train.min(axis=0), X_train.max(axis=0)
+        else:
+            self.distances = self._distances(X_train, X_valid, centers)
+
+    @staticmethod
+    def _distances(train, valid, centers):
+        return cdist(train, centers, "sqeuclidean"), cdist(valid, centers, "sqeuclidean")
+
+    def decode(self, solution):
+        params = solution[:self.n_params]
+        if not self.move:
+            return params, self.centers
+        offsets = solution[self.n_params:].reshape(self.centers.shape)
+        centers = self.centers + offsets * (self.high - self.low)
+        return params, np.clip(centers, self.low, self.high)
 
     def __call__(self, solution):
-        widths = solution[:-1] if self.regularization else solution
-        penalty = solution[-1] if self.regularization else 0
+        params, centers = self.decode(solution)
+        train, valid = self._distances(self.X_train, self.X_valid, centers) if self.move else self.distances
+        widths = params[:len(centers)]
+        penalty = params[-1] if self.regularization else 0
         scale = -0.5 / np.square(widths)
-        weights = _readout(np.exp(self.train_distances * scale), self.y_train, penalty)
-        predictions = np.exp(self.valid_distances * scale) @ weights
+        weights = _readout(np.exp(train * scale), self.y_train, penalty)
+        predictions = np.exp(valid * scale) @ weights
         targets = self.y_valid
         if self.task == "classification":
             targets = targets.argmax(axis=1)
@@ -299,8 +315,9 @@ class BaseNiaRbf(BaseRbf):
     """Optimize Gaussian widths and optionally the L2 penalty with MEALPY.
 
     Set validation_fraction to a fraction in (0, 1) to select candidates on
-    held-out data or None to optimize the training objective. Centers stay
-    fixed. Final readout weights are fitted on all rows supplied to fit.
+    held-out data or None to optimize the training objective. A positive
+    center_search_radius also learns center offsets, expressed as fractions
+    of the training feature ranges. Final readout weights use all fit rows.
     """
 
     # Keep the 2.1 public names as aliases of fitted attributes.
@@ -313,7 +330,7 @@ class BaseNiaRbf(BaseRbf):
     def __init__(self, size_hidden=10, center_finder="kmeans", regularization=False,
                  obj_name=None, optim="BaseGA", optim_params=None, verbose=True, seed=None,
                  lb=None, ub=None, mode="single", n_workers=None, termination=None,
-                 validation_fraction=0.2):
+                 validation_fraction=0.2, center_search_radius=0.0):
         self.size_hidden = size_hidden
         self.center_finder = center_finder
         self.regularization = regularization
@@ -328,6 +345,7 @@ class BaseNiaRbf(BaseRbf):
         self.n_workers = n_workers
         self.termination = termination
         self.validation_fraction = validation_fraction
+        self.center_search_radius = center_search_radius
 
     def _make_network(self):
         return CustomRBF(self.size_hidden, self.center_finder,
@@ -372,13 +390,20 @@ class BaseNiaRbf(BaseRbf):
         lb, ub = self._set_lb_ub(self.lb, self.ub, n_dims, 1e-6, upper)
         if np.any(lb[:self.size_hidden] <= 0) or np.any(lb < 0):
             raise ValueError("Width bounds must be positive and L2 bounds non-negative")
-        objective = _WidthObjective(cdist(X_train, network.centers, "sqeuclidean"),
-                                    cdist(X[valid], network.centers, "sqeuclidean"),
-                                    y[train], y[valid], self._task, name, self.regularization)
+        radius = self.center_search_radius
+        if not isinstance(radius, numbers.Real) or not 0 <= radius <= 1:
+            raise ValueError("center_search_radius must be in [0, 1]")
+        if radius:
+            extent = np.full(network.centers.size, radius)
+            lb, ub = np.r_[lb, -extent], np.r_[ub, extent]
+        objective = _RbfObjective(X_train, X[valid], y[train], y[valid], self._task, name,
+                                  self.regularization, network.centers, bool(radius))
         problem = {"obj_func": objective, "bounds": FloatVar(lb=lb, ub=ub), "minmax": direction,
                    "log_to": "console" if self.verbose else None}
         optimizer = solve(self, problem, {"epoch": 500, "pop_size": 30})
-        network.update_weights_from_solution(optimizer.g_best.solution, X, y)
+        self.initial_centers_ = network.centers.copy()
+        params, network.centers = objective.decode(optimizer.g_best.solution)
+        network.update_weights_from_solution(params, X, y)
         network.loss_train = np.asarray(optimizer.history.list_global_best_fit)
         self.optimizer_ = optimizer
         self.best_score_ = optimizer.g_best.target.fitness
